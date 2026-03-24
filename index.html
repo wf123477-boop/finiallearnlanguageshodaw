@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI 多語系口說老師 - 增強修復版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+        .glass-card { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .pulse-mic { animation: mic-pulse 1.5s infinite; }
+        @keyframes mic-pulse {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1.1); box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .transition-all { transition: all 0.3s ease; }
+        button { touch-action: manipulation; }
+    </style>
+</head>
+<body class="min-h-screen p-4 flex flex-col items-center">
+
+    <div class="max-w-4xl w-full space-y-4">
+        <!-- 狀態診斷 -->
+        <div id="env-check" class="bg-blue-500/10 border border-blue-500/30 text-blue-200 p-3 rounded-lg text-[10px] flex justify-between">
+            <span id="https-status">檢查中...</span>
+            <span id="mic-status">麥克風未授權</span>
+        </div>
+
+        <!-- 設定區域 -->
+        <section id="setup-section" class="glass-card rounded-2xl p-6 shadow-xl space-y-6">
+            <h1 class="text-2xl font-bold text-center flex items-center justify-center gap-2">
+                <span>🤖</span> AI 多語系老師
+            </h1>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="space-y-2">
+                    <label class="text-sm font-medium text-slate-300">1. 選擇教學語言</label>
+                    <select id="lang-select" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="en-US">英語 (English)</option>
+                        <option value="ja-JP">日語 (日本語)</option>
+                        <option value="ko-KR">韓語 (한국어)</option>
+                    </select>
+                </div>
+                <div class="space-y-2">
+                    <label class="text-sm font-medium text-slate-300">2. 練習模式</label>
+                    <select id="mode-select" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="shadow">跟讀模式 (Shadowing)</option>
+                        <option value="dialogue">對話模式 (Dialogue)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <label class="block text-sm font-medium text-slate-300">3. 對話內容 (A: 老師, B: 學生)</label>
+                <textarea id="script-input" class="w-full h-32 bg-slate-900 border border-slate-700 rounded-xl p-4 text-slate-200" placeholder="A: Hello!&#10;B: Hi teacher!"></textarea>
+            </div>
+
+            <button id="start-btn" class="w-full bg-blue-600 py-4 rounded-full font-bold hover:bg-blue-500 transition-all shadow-lg active:scale-95">
+                點此授權並開始練習
+            </button>
+        </section>
+
+        <!-- 練習區域 -->
+        <section id="practice-section" class="hidden space-y-4">
+            <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                <div id="progress-bar" class="bg-blue-500 h-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+
+            <div class="glass-card rounded-3xl p-6 shadow-2xl relative">
+                <div class="flex justify-between items-start mb-6">
+                    <button id="prev-step" class="p-2 text-slate-400 hover:text-white disabled:opacity-30" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+                    </button>
+                    
+                    <div class="flex flex-col items-center">
+                        <div id="teacher-avatar" class="w-16 h-16 rounded-full bg-slate-800 border-2 border-blue-500 flex items-center justify-center text-2xl transition-all">👨‍🏫</div>
+                        <div id="teacher-bubble" class="mt-2 text-[10px] font-bold text-blue-400 uppercase tracking-widest text-center">準備中</div>
+                    </div>
+
+                    <button id="next-step" class="p-2 text-slate-400 hover:text-white disabled:opacity-30">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                    </button>
+                </div>
+
+                <div id="target-sentence" class="text-2xl md:text-3xl text-center font-medium min-h-[120px] flex items-center justify-center px-4 leading-snug font-bold">載入中...</div>
+
+                <div id="mic-overlay" class="hidden flex flex-col items-center space-y-4 mt-8">
+                    <div id="mic-btn" class="w-20 h-20 bg-red-600 rounded-full flex items-center justify-center pulse-mic cursor-pointer active:scale-90 transition-all shadow-xl">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19v3m-4-3h8m-4-11a3 3 0 013 3v5a3 3 0 11-6 0V8a3 3 0 013-3z" /></svg>
+                    </div>
+                    <button id="manual-submit" class="text-blue-400 text-sm font-semibold p-2">說完了，點此手動送出</button>
+                    <p class="text-[10px] text-slate-500">如果沒反應，請嘗試點擊上方紅圈</p>
+                </div>
+
+                <div id="result-area" class="hidden mt-8 pt-6 border-t border-slate-700 space-y-6">
+                    <div id="comparison-display" class="text-lg text-center leading-relaxed italic text-blue-200"></div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button id="play-sys" class="bg-slate-800 py-3 rounded-xl text-xs flex flex-col items-center gap-1">🎧 標準</button>
+                        <button id="play-user" class="bg-blue-600/20 py-3 rounded-xl text-xs flex flex-col items-center gap-1 text-blue-400 border border-blue-500/30">▶️ 重聽</button>
+                        <button id="force-next" class="bg-indigo-600 py-3 rounded-xl text-xs flex flex-col items-center gap-1 text-white font-bold">➡️ 下一句</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex justify-between items-center px-2">
+                <button id="exit-btn" class="text-slate-500 hover:text-white text-xs">← 返回設定</button>
+                <div id="status-tag" class="text-[10px] text-slate-600 font-mono uppercase tracking-tighter">IDLE</div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        const synth = window.speechSynthesis;
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let userAudioUrl = null;
+        let currentIdx = 0;
+        let steps = [];
+        let selectedLang = "en-US";
+        let lastTranscript = "";
+        let isRecording = false;
+
+        const dom = {
+            setup: document.getElementById('setup-section'),
+            practice: document.getElementById('practice-section'),
+            input: document.getElementById('script-input'),
+            lang: document.getElementById('lang-select'),
+            mode: document.getElementById('mode-select'),
+            start: document.getElementById('start-btn'),
+            target: document.getElementById('target-sentence'),
+            micArea: document.getElementById('mic-overlay'),
+            micBtn: document.getElementById('mic-btn'),
+            manualBtn: document.getElementById('manual-submit'),
+            result: document.getElementById('result-area'),
+            comp: document.getElementById('comparison-display'),
+            bubble: document.getElementById('teacher-bubble'),
+            avatar: document.getElementById('teacher-avatar'),
+            prev: document.getElementById('prev-step'),
+            next: document.getElementById('next-step'),
+            forceNext: document.getElementById('force-next'),
+            playSys: document.getElementById('play-sys'),
+            playUser: document.getElementById('play-user'),
+            exit: document.getElementById('exit-btn'),
+            progress: document.getElementById('progress-bar'),
+            status: document.getElementById('status-tag'),
+            hStatus: document.getElementById('https-status'),
+            mStatus: document.getElementById('mic-status')
+        };
+
+        // 環境檢測
+        dom.hStatus.innerText = location.protocol === 'https:' ? '🔒 HTTPS' : '⚠️ 非 HTTPS (麥克風將停用)';
+
+        async function initSpeech() {
+            // 確保語音物件存在
+            if (SpeechRecognition && !recognition) {
+                recognition = new SpeechRecognition();
+                recognition.continuous = false; // 手機端設為 false 較穩定
+                recognition.interimResults = true;
+                recognition.lang = selectedLang;
+
+                recognition.onresult = (e) => {
+                    let interim = "";
+                    for (let i = e.resultIndex; i < e.results.length; ++i) {
+                        if (e.results[i].isFinal) {
+                            lastTranscript = e.results[i][0].transcript;
+                            processSpeech(lastTranscript);
+                            stopRec();
+                            return;
+                        } else {
+                            interim += e.results[i][0].transcript;
+                        }
+                    }
+                    lastTranscript = interim;
+                    dom.bubble.innerText = "... " + lastTranscript;
+                };
+
+                recognition.onend = () => {
+                    // 如果仍在錄音狀態但辨識斷開，嘗試重啟 (手機常見問題)
+                    if (isRecording) {
+                        try { recognition.start(); } catch(e) {}
+                    }
+                };
+
+                recognition.onerror = (e) => {
+                    dom.status.innerText = "Err: " + e.error;
+                    if (e.error === 'no-speech' && isRecording) {
+                        // 忽略無聲錯誤，繼續等待
+                    } else {
+                        isRecording = false;
+                    }
+                };
+            }
+            
+            // 解鎖 iOS 語音與 Audio Context
+            const u = new SpeechSynthesisUtterance('');
+            synth.speak(u);
+            if (window.AudioContext || window.webkitAudioContext) {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                if (ctx.state === 'suspended') ctx.resume();
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(audioChunks, { type: 'audio/wav' });
+                    if (userAudioUrl) URL.revokeObjectURL(userAudioUrl);
+                    userAudioUrl = URL.createObjectURL(blob);
+                };
+                dom.mStatus.innerText = "✅ 麥克風已就緒";
+                return true;
+            } catch (err) {
+                alert("麥克風授權失敗，請確認是否允許權限並使用 HTTPS 環境。");
+                return false;
+            }
+        }
+
+        dom.start.onclick = async () => {
+            selectedLang = dom.lang.value;
+            const ok = await initSpeech();
+            if (!ok) return;
+
+            if (recognition) recognition.lang = selectedLang;
+            const rawText = dom.input.value.trim() || getDefaultText(selectedLang);
+            parseSteps(rawText);
+            
+            dom.setup.classList.add('hidden');
+            dom.practice.classList.remove('hidden');
+            runStep();
+        };
+
+        function getDefaultText(lang) {
+            if (lang === 'ja-JP') return "A: こんにちは！\nB: 先生、こんにちは！";
+            if (lang === 'ko-KR') return "A: 안녕하세요!\nB: 선생님 안녕하세요!";
+            return "A: Hello!\nB: Hi teacher!";
+        }
+
+        function parseSteps(raw) {
+            steps = [];
+            const lines = raw.split('\n').filter(l => l.trim());
+            const mode = dom.mode.value;
+            lines.forEach(line => {
+                const content = line.replace(/^[A-Ba-b]:\s*/, '').trim();
+                const isStudent = line.toUpperCase().startsWith('B:');
+                if (mode === 'shadow') {
+                    steps.push({ type: 'listen', text: content });
+                    steps.push({ type: 'speak', text: content });
+                } else {
+                    if (isStudent) steps.push({ type: 'speak', text: content });
+                    else steps.push({ type: 'listen', text: content });
+                }
+            });
+            currentIdx = 0;
+        }
+
+        function runStep() {
+            isRecording = false;
+            stopRec();
+            if (currentIdx >= steps.length) {
+                dom.target.innerText = "✨ 練習結束 ✨";
+                dom.bubble.innerText = "Excellent!";
+                speak(selectedLang === 'en-US' ? "Great job, you have finished the practice!" : "お疲れ様でした！");
+                return;
+            }
+            const step = steps[currentIdx];
+            dom.target.innerText = step.text;
+            dom.result.classList.add('hidden');
+            dom.progress.style.width = `${((currentIdx + 1) / steps.length) * 100}%`;
+            dom.prev.disabled = currentIdx === 0;
+            dom.status.innerText = `Step ${currentIdx + 1}/${steps.length}`;
+
+            if (step.type === 'listen') {
+                dom.micArea.classList.add('hidden');
+                dom.avatar.innerText = "📢";
+                dom.bubble.innerText = "請聽老師朗讀";
+                speak(step.text, () => {
+                    dom.avatar.innerText = "👨‍🏫";
+                    setTimeout(() => { if (currentIdx + 1 < steps.length) { currentIdx++; runStep(); } }, 1200);
+                });
+            } else {
+                dom.avatar.innerText = "👂";
+                dom.bubble.innerText = "現在換你說了";
+                const msg = selectedLang === 'ja-JP' ? "どうぞ" : (selectedLang === 'ko-KR' ? "말해 보세요" : "It's your turn");
+                speak(msg, () => startRec());
+            }
+        }
+
+        function startRec() {
+            if (isRecording) return;
+            isRecording = true;
+            lastTranscript = "";
+            audioChunks = [];
+            dom.micArea.classList.remove('hidden');
+            dom.micBtn.classList.add('pulse-mic');
+            
+            if (mediaRecorder && mediaRecorder.state === 'inactive') mediaRecorder.start();
+            try { if(recognition) recognition.start(); } catch(e) { console.error(e); }
+            dom.status.innerText = "Listening...";
+        }
+
+        function stopRec() {
+            isRecording = false;
+            dom.micBtn.classList.remove('pulse-mic');
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+            try { if(recognition) recognition.stop(); } catch(e) {}
+            dom.micArea.classList.add('hidden');
+        }
+
+        dom.micBtn.onclick = () => {
+            if (isRecording) {
+                stopRec();
+                setTimeout(() => {
+                    if (lastTranscript) processSpeech(lastTranscript);
+                    else speak("I didn't hear anything, please try again.", () => startRec());
+                }, 400);
+            } else {
+                startRec();
+            }
+        };
+
+        dom.manualBtn.onclick = dom.micBtn.onclick;
+
+        function processSpeech(t) {
+            dom.comp.innerHTML = `<div class="text-slate-400 text-sm mb-1 font-normal">辨識結果：</div><div class="text-white font-semibold underline decoration-blue-500 underline-offset-4">${t}</div>`;
+            dom.result.classList.remove('hidden');
+            dom.avatar.innerText = "✅";
+            dom.status.innerText = "Done";
+        }
+
+        dom.prev.onclick = () => { currentIdx--; runStep(); };
+        dom.next.onclick = () => { currentIdx++; runStep(); };
+        dom.forceNext.onclick = () => { currentIdx++; runStep(); };
+        dom.exit.onclick = () => location.reload();
+        dom.playSys.onclick = () => speak(steps[currentIdx].text);
+        dom.playUser.onclick = () => { if(userAudioUrl) new Audio(userAudioUrl).play(); };
+
+        function speak(text, callback) {
+            synth.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = selectedLang;
+            utter.rate = 0.95;
+            utter.onend = () => { if (callback) callback(); };
+            synth.speak(utter);
+        }
+    </script>
+</body>
+</html>
